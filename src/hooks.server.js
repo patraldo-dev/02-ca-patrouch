@@ -10,6 +10,13 @@ import { svelteKitHandler } from "better-auth/svelte-kit";
 import { building } from "$app/env";
 import { env } from 'cloudflare:workers';
 
+/** The hosts the staging environment answers on: for the people who test the
+ *  site, never for a search index. */
+const STAGING_HOSTS = new Set([
+  "staging.patrouch.ca",
+  "02-ca-patrouch-staging.chef-tech.workers.dev",
+]);
+
 /** @type {import('@sveltejs/kit/hooks').Handle} */
 export async function handle({ event, resolve }) {
   // Skip during build
@@ -82,5 +89,15 @@ export async function handle({ event, resolve }) {
     event.locals.user = null;
   }
 
-  return resolve(event);
+  const response = await resolve(event);
+
+  // A staging clone of the sign-in pages, crawlable under another name, is
+  // exactly the shape a phishing classifier flags: staging is for the people
+  // who test the site, never for a search index. (Static assets bypass the
+  // Worker; this marks what the Worker serves — the pages.)
+  if (STAGING_HOSTS.has(event.url.hostname)) {
+    response.headers.set("X-Robots-Tag", "noindex, nofollow");
+  }
+
+  return response;
 }

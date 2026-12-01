@@ -6,7 +6,9 @@ import { setup, signUp } from './helpers.js';
 
 const SENDER = 'Patrouch <noreply@oulipo.party>';
 const MEMBER = {
-    email: 'new.member@example.com',
+    // At an address the sender lets through: a reserved name (example.com)
+    // is never sent to, and the mail tests check that mail leaves.
+    email: 'new.member@somewhere.earth',
     password: 'a-long-enough-password',
     name: 'New Member',
     username: 'new_member'

@@ -8,12 +8,15 @@ import {
     EmailError,
     emailBackend,
     emailConfigured,
+    isReservedAddress,
     sendEmail,
     verificationMessage
 } from '../../src/lib/server/email-sender.js';
 
+// An address the sender lets through. example.com is a reserved name, which
+// is never sent to — there is a test for that.
 const MESSAGE = Object.freeze({
-    to: 'member@example.com',
+    to: 'member@somewhere.earth',
     subject: 'Welcome',
     html: '<p>Welcome</p>',
     text: 'Welcome'
@@ -63,6 +66,37 @@ test('Mailgun is the default, and it is asked exactly as before', async () => {
     assert.equal(calls[0].body.get('subject'), MESSAGE.subject);
     assert.equal(calls[0].body.get('html'), MESSAGE.html);
     assert.equal(calls[0].body.get('text'), MESSAGE.text);
+});
+
+test('a name reserved for examples and tests is sent nothing, by either service', async () => {
+    let asked = 0;
+    for (const to of [
+        'throwaway@example.com',
+        'Someone@Example.ORG',
+        'member@list.example.net',
+        'member@anything.test',
+        'nobody@example.invalid',
+        'member@example',
+        'member@host.localhost'
+    ]) {
+        await assert.rejects(
+            sendEmail(CLOUDFLARE(async () => void asked++), { ...MESSAGE, to }),
+            { code: 'reserved_recipient' },
+            to
+        );
+    }
+    assert.equal(asked, 0, 'Cloudflare was never asked');
+    const calls = await atMailgun(async () => {
+        await assert.rejects(
+            sendEmail({ MAILGUN_API_KEY: 'key-1', MAILGUN_DOMAIN: 'mail.patrouch.ca' }, { ...MESSAGE, to: 'throwaway@example.com' }),
+            { code: 'reserved_recipient' }
+        );
+    });
+    assert.equal(calls.length, 0, 'nor was Mailgun');
+    // An ordinary address is not caught by a likeness.
+    for (const address of ['a@latest.com', 'a@contest.com', 'a@example.co', 'a@somedomain.com', 'a@somewhere.earth']) {
+        assert.equal(isReservedAddress(address), false, address);
+    }
 });
 
 test('a site set to Cloudflare sends through the Worker binding, with no key and no Mailgun', async () => {
